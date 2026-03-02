@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<title>SİSTEME ERİŞİLDİ: SEVDE</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<style>
+  @keyframes shake {
+    0% { transform: translate(1px, 1px) rotate(0deg); }
+    10% { transform: translate(-1px, -2px) rotate(-1deg); }
+    30% { transform: translate(3px, 2px) rotate(0deg); }
+    50% { transform: translate(-1px, 2px) rotate(1deg); }
+    100% { transform: translate(1px, 1px) rotate(0deg); }
+  }
+  .shake-anim { animation: shake 0.2s ease-in-out; }
+
+  #bg-video {
+    position: fixed; right: 0; bottom: 0; top: 0; left: 0;
+    min-width: 100%; min-height: 100%; object-fit: cover;
+    z-index: -1; filter: brightness(0.3); transition: 1s;
+  }
+
+  body {
+    margin:0; background:#000; font-family: 'Press Start 2P', cursive;
+    display:flex; flex-direction: column; justify-content: center;
+    align-items: center; height: 100vh; overflow: hidden; color: white;
+    /* Arka plan resim ayarları */
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    transition: background 1s ease-in-out;
+  }
+
+  /* Resim arka planı geldiğinde karartma efekti (yazıların okunması için) */
+  body::before {
+    content: ""; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.5); z-index: -1;
+  }
+
+  #terminal {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: black; z-index: 100; display: flex;
+    flex-direction: column; justify-content: center; align-items: center;
+    padding: 20px; box-sizing: border-box;
+  }
+
+  .terminal-text {
+    color: #FFD700; font-size: 11px; line-height: 1.8;
+    width: 100%; max-width: 500px; text-shadow: 0 0 8px #FFD700;
+  }
+
+  .heart-container { display: grid; grid-template-columns: repeat(9, 25px); gap: 3px; cursor: pointer; }
+  .pixel { width: 25px; height: 25px; background: #1a1a1a; visibility: hidden; border-radius: 4px; }
+  .active { visibility: visible; }
+  .filled { background: #FF0000 !important; box-shadow: 0 0 15px #FF0000, 0 0 30px #FFD700; }
+
+  .neon-text { margin-top: 25px; font-size: 12px; text-align: center; text-shadow: 0 0 10px white; line-height: 1.8; }
+  
+  .neon-button {
+    font-family: 'Press Start 2P', cursive; font-size: 10px; padding: 15px 20px;
+    background: transparent; border: 2px solid #FFD700; color: #FFD700;
+    cursor: pointer; transition: 0.3s; margin: 10px; box-shadow: 0 0 5px #FFD700;
+  }
+  .neon-button:hover { background: #FF0000; color: white; border-color: #FF0000; box-shadow: 0 0 20px #FF0000; }
+
+  #giftBox { 
+    width: 180px; height: auto; cursor: pointer; 
+    transition: transform 0.2s; display: inline-block;
+    filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.5));
+  }
+  #giftBox:active { transform: scale(0.95); }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    .heart-container { grid-template-columns: repeat(9, 8vw); gap: 1vw; }
+    .pixel { width: 8vw; height: 8vw; }
+    #giftBox { width: 150px; }
+    .neon-text { font-size: 10px; padding: 0 15px; }
+  }
+</style>
+</head>
+<body id="mainBody">
+
+<div id="terminal">
+  <div id="terminalContent" class="terminal-text"></div>
+</div>
+
+<video id="bg-video" autoplay muted loop playsinline class="hidden">
+  <source src="" type="video/mp4" />
+</video>
+
+<div id="gameContent" class="hidden" style="text-align: center;">
+    <div id="heart" class="heart-container"></div>
+    <div class="neon-text">KALBİ DOLDURMAK İÇİN TIKLA...</div>
+</div>
+
+<div id="reward" class="hidden" style="text-align: center;">
+  <img id="giftBox" src="kapali_kutu.png" alt="Hediye">
+  <div class="neon-text" id="giftHint" style="color:#FFD700">ERİŞİM ONAYLANDI ✅<br>AÇMAK İÇİN TIKLA!</div>
+</div>
+
+<div id="voiceContainer" class="hidden" style="text-align: center;">
+  <div id="voiceMessage" class="neon-text"></div>
+  <div id="voiceControls"></div>
+</div>
+
+<div id="finalScene" class="hidden" style="text-align: center;">
+  <div id="finalMessage" class="neon-text"></div>
+  <div id="finalControls"></div>
+</div>
+
+<script>
+  const mainBody = document.getElementById('mainBody');
+  const bgVideo = document.getElementById('bg-video');
+  let currentAudio = null;
+  let giftClicks = 0;
+
+  // Arka planı güncelleme fonksiyonu (Resim veya Video)
+  function updateBg(type, src) {
+    if (type === 'image') {
+      bgVideo.classList.add('hidden');
+      bgVideo.pause();
+      mainBody.style.backgroundImage = `url('${src}')`;
+    } else if (type === 'video') {
+      mainBody.style.backgroundImage = 'none';
+      bgVideo.classList.remove('hidden');
+      let s = bgVideo.querySelector('source');
+      s.src = src;
+      bgVideo.load();
+      bgVideo.play().catch(e => console.log("Video hatası:", e));
+    }
+  }
+
+  // 1. TERMINAL
+  const logs = ["> Booting System...", "> Searching: SEVDE_BFF_V3", "> GS_THEME: ACTIVATED", "> Access Granted."];
+  let logIdx = 0;
+  function runTerminal() {
+    if(logIdx < logs.length) {
+      let p = document.createElement('p'); p.textContent = logs[logIdx++];
+      document.getElementById('terminalContent').appendChild(p);
+      setTimeout(runTerminal, 600);
+    } else {
+      let b = document.createElement('button'); b.textContent = "SİSTEME GİR"; b.className="neon-button";
+      b.onclick = () => { 
+        document.getElementById('terminal').classList.add('hidden'); 
+        document.getElementById('gameContent').classList.remove('hidden'); 
+        updateBg('image', 'foto1.jpg'); // OYUN BAŞLADIĞINDAKİ FOTOĞRAF
+      };
+      document.getElementById('terminalContent').appendChild(b);
+    }
+  }
+  runTerminal();
+
+  // 2. KALP
+  const heart = document.getElementById('heart');
+  const heartMap = [[2,6],[1,2,3,5,6,7],[0,1,2,3,4,5,6,7,8],[0,1,2,3,4,5,6,7,8],[1,2,3,4,5,6,7],[2,3,4,5,6],[3,4,5],[4]];
+  let activePixels = []; let filled = 0;
+  for(let r=0; r<8; r++) {
+    for(let c=0; c<9; c++) {
+      let p = document.createElement('div'); p.className = 'pixel';
+      if(heartMap[r].includes(c)) { p.classList.add('active'); activePixels.push(p); }
+      heart.appendChild(p);
+    }
+  }
+  heart.onclick = () => {
+    mainBody.classList.remove('shake-anim'); void mainBody.offsetWidth; mainBody.classList.add('shake-anim');
+    for(let i=0; i<4 && filled<activePixels.length; i++) activePixels[filled++].classList.add('filled');
+    if(filled >= activePixels.length) {
+      setTimeout(() => { 
+        document.getElementById('gameContent').classList.add('hidden'); 
+        document.getElementById('reward').classList.remove('hidden'); 
+      }, 600);
+    }
+  };
+
+  // 3. HEDİYE KUTUSU
+  const giftBox = document.getElementById('giftBox');
+  giftBox.onclick = () => {
+    giftClicks++;
+    mainBody.classList.remove('shake-anim'); void mainBody.offsetWidth; mainBody.classList.add('shake-anim');
+    if(giftClicks === 1) document.getElementById('giftHint').textContent = "BİRAZ DAHA...";
+    if(giftClicks === 2) document.getElementById('giftHint').textContent = "NEREDEYSE OLDU!";
+    if(giftClicks >= 3) {
+      giftBox.src = "acik_kutu.png";
+      confetti({ particleCount: 200, spread: 80, origin: { y: 0.6 }, colors: ['#FFD700', '#FF0000'] });
+      setTimeout(() => {
+        document.getElementById('reward').classList.add('hidden');
+        goToVoice();
+      }, 1500);
+    }
+  };
+
+  // 4. SESLİ MESAJ
+  function goToVoice() {
+    updateBg('image', 'foto2.jpg'); // SESLİ MESAJ SIRASINDAKİ FOTOĞRAF
+    document.getElementById('voiceContainer').classList.remove('hidden');
+    typeWriter("BİR SESLİ MESAJIN VAR...", "voiceMessage", () => {
+      addBtn("voiceControls", "DİNLE 🎤", () => { stopAudio(); currentAudio = new Audio("ses.mp3"); currentAudio.play(); });
+      addBtn("voiceControls", "İLERLE >>", () => { stopAudio(); goFinal(); });
+    });
+  }
+
+  // 5. FİNAL
+  function goFinal() {
+    updateBg('video', 'final.mp4'); // FİNALDEKİ VİDEO
+    document.getElementById('voiceContainer').classList.add('hidden');
+    document.getElementById('finalScene').classList.remove('hidden');
+    typeWriter("SENİ ÇOK SEVİYORUM!\nİYİ Kİ VARSIN! 💛❤️", "finalMessage", () => {
+        addBtn("finalControls", "BAŞA DÖN", () => location.reload());
+    });
+  }
+
+  // YARDIMCILAR
+  function typeWriter(txt, id, cb) {
+    let i=0; let el = document.getElementById(id); el.innerHTML = "";
+    let itv = setInterval(() => {
+      if(txt[i]==="\n") el.innerHTML += "<br>"; else el.innerHTML += txt[i];
+      if(++i >= txt.length) { clearInterval(itv); if(cb) cb(); }
+    }, 70);
+  }
+  function addBtn(id, txt, fn) { 
+    let b = document.createElement('button'); b.textContent = txt; b.className="neon-button"; 
+    b.onclick = fn; document.getElementById(id).appendChild(b); 
+  }
+  function stopAudio() { if(currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; } }
+</script>
+</body>
+</html>
